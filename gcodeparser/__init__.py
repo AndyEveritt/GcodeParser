@@ -115,6 +115,10 @@ class GcodeLine:
         return f"{command} {params} {comment}".strip()
 
 
+# M486 A names the current object. Its label may itself contain G-code words.
+OBJECT_NAME_PATTERN = re.compile(
+    r'^[ \t]*[Mm]486[ \t]*[Aa][ \t]*("[^"\r\n]*"|[^;\r\n]*?)[ \t]*(?:;([^\r\n]*))?\r?\n?$'
+)
 GCODE_LINE_PATTERN = re.compile(
     r'(?!; *.+)(G|M|T|g|m|t)(\d+)(([ \t]*(?!G|M|g|m)\w(".*"|([-+\d\.]*)))*)[ \t]*(;[ \t]*(.*))?|;[ \t]*(.+)'
 )
@@ -138,6 +142,16 @@ def parse_gcode_lines(gcode: io.TextIOBase | io.StringIO | str, include_comments
         gcode = io.StringIO(gcode)
 
     for line_index, gcode_line in enumerate(gcode):
+        object_name = OBJECT_NAME_PATTERN.match(gcode_line)
+        if object_name and object_name[1]:
+            yield GcodeLine(
+                command=("M", 486),
+                params={"A": object_name[1]},
+                comment=(object_name[2] or "").strip(),
+                line_index=line_index,
+            )
+            continue
+
         # Find all matches on this line
         matches = list(GCODE_LINE_PATTERN.finditer(gcode_line))
         if not matches:
