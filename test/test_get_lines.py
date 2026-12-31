@@ -1,4 +1,4 @@
-from gcodeparser import GcodeLine, parse_gcode_lines
+from gcodeparser import Commands, GcodeLine, parse_gcode_lines
 
 
 def test_no_params():
@@ -220,3 +220,23 @@ def test_multi_line2():
         ),
     ]
     assert list(parse_gcode_lines("G91 G1 X100 ; comment G90")) == lines
+
+
+def test_prusaslicer_object_name():
+    name = "Kabelkanal_2.stl_2 (Instance 1)"
+    lines = list(parse_gcode_lines(f"M486 S0\nM486 A{name}\nM486 S-1", include_comments=True))
+    assert [line.params for line in lines] == [{"S": 0}, {"A": name}, {"S": -1}]
+    assert lines[1].gcode_str == f"M486 A{name}"
+    assert lines[1].command == ("M", 486)
+    assert lines[1].line_index == 1
+    assert lines[1].type == Commands.OTHER
+
+
+def test_object_name_comments():
+    gcode = '; M486 Aignored\r\nm486a "G1; M2.stl" ; part ; 1\r\nM486 APart 2" ; end'
+    first, second = parse_gcode_lines(gcode)
+    assert first.params == {"A": '"G1; M2.stl"'}
+    assert first.comment == "part ; 1"
+    assert second.params == {"A": 'Part 2"'}
+    assert second.comment == "end"
+    assert next(parse_gcode_lines("M486 A ; empty")).params == {"A": True}
